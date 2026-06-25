@@ -25,3 +25,11 @@ compile_commands.json
 .idea
 /cmake-build*
 .cache
+
+# makepkg packaging artifacts (not part of upstream)
+/src/
+/pkg/
+*.pkg.tar.*
+*.tar.xz
+*.tar.xz.sig
+*.tar.zst

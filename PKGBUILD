@@ -1,0 +1,91 @@
+# Maintainer: Felix Yan <felixonmars@archlinux.org>
+# Maintainer: Antonio Rojas <arojas@archlinux.org>
+# Contributor: Andrea Scarpino <andrea@archlinux.org>
+# Patched fork: filename search uses `fd` via kio-filenamesearch-grep --run-filename
+# (instant filename search in Dolphin without Baloo). Drop-in replacement for kio-extras.
+
+_pkgname=kio-extras
+pkgname=kio-extras-fd
+pkgver=26.04.2
+pkgrel=1
+pkgdesc='Additional components to increase the functionality of KIO (patched: fd-based filename search)'
+arch=(x86_64)
+url='https://www.kde.org/'
+license=(LGPL-2.0-or-later)
+depends=(glibc
+         karchive
+         kcmutils
+         kconfig
+         kcoreaddons
+         kdbusaddons
+         kdnssd
+         kdsoap-qt6
+         kdsoap-ws-discovery-client
+         ki18n
+         kio
+         knotifications
+         kservice
+         kwidgetsaddons
+         libgcc
+         libimobiledevice
+         libkexiv2
+         libmtp
+         libplist
+         libproxy
+         libssh
+         libstdc++
+         libtirpc
+         libxcursor
+         plasma-activities
+         qt6-base
+         qt6-svg
+         ripgrep-all
+         sh
+         smbclient
+         solid
+         syntax-highlighting)
+makedepends=(extra-cmake-modules
+             gperf
+             kdoctools
+             libappimage
+             openexr
+             plasma-activities-stats
+             qcoro
+             taglib)
+optdepends=('kimageformats: thumbnails for additional image formats'
+            'libappimage: AppImage thumbnails'
+            'openexr: EXR format thumbnails'
+            'perl: info kioslave'
+            'plasma-activities-stats: recently used kioslave'
+            'qt6-imageformats: thumbnails for additional image formats'
+            'taglib: audio file thumbnails'
+            'fd: fast filename search backend for Dolphin (recommended)')
+groups=(kde-applications
+        kde-network)
+provides=("kio-extras=$pkgver")
+conflicts=(kio-extras)
+replaces=(kio-extras)
+source=(https://download.kde.org/stable/release-service/$pkgver/src/$_pkgname-$pkgver.tar.xz{,.sig}
+        filenamesearch-fd.patch)
+sha256sums=('af4941af624f883891d33701aa0ce4216d6de114db3e4a250099c52d3d42acaa'
+            'SKIP'
+            'db43393a495fbe0b093338f896aa171c81b07e6df26369c1b30b1b5bc4876836')
+validpgpkeys=(CA262C6C83DE4D2FB28A332A3A6A4DB839EAA6D7  # Albert Astals Cid <aacid@kde.org>
+              F23275E4BF10AFC1DF6914A6DBD2CE893E2D1C87  # Christoph Feck <cfeck@kde.org>
+              D81C0CB38EB725EF6691C385BB463350D6EF31EF) # Heiko Becker <heiko.becker@kde.org>
+
+prepare() {
+  patch -Np1 -d $_pkgname-$pkgver < filenamesearch-fd.patch
+}
+
+build() {
+  cmake -B build -S $_pkgname-$pkgver \
+    -DLIBAPPIMAGE_LIBRARIES=libappimage.so \
+    -DCMAKE_INSTALL_LIBEXECDIR=lib \
+    -DBUILD_TESTING=OFF
+  cmake --build build
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+}

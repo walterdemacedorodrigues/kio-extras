@@ -1,0 +1,101 @@
+diff --git a/filenamesearch/kio-filenamesearch-grep b/filenamesearch/kio-filenamesearch-grep
+index f5c916e..f969778 100755
+--- a/filenamesearch/kio-filenamesearch-grep
++++ b/filenamesearch/kio-filenamesearch-grep
+@@ -26,11 +26,38 @@ case $1 in
+             exit 0
+         elif rg --version 2>/dev/null | grep -q 'ripgrep'; then
+             exit 0
++        elif command -v fd >/dev/null 2>&1 || command -v fdfind >/dev/null 2>&1; then
++            # `fd` enables fast filename search even without ripgrep installed.
++            exit 0
+         else
+             exit 127
+         fi
+         ;;
+ 
++    --run-filename)
++        # Fast filename search using `fd` (instant compared to the internal recursive walk).
++        # Same contract as --run: NUL-separated paths on STDOUT (see point 2 above).
++        # $2 is the search pattern as a regular expression.
++        if command -v fd >/dev/null 2>&1; then
++            FD=fd
++        elif command -v fdfind >/dev/null 2>&1; then
++            FD=fdfind
++        else
++            exit 127
++        fi
++
++        # --print0:      NUL-separated output (required).
++        # --hidden:      include hidden files and folders.
++        # --no-ignore:   don't respect .gitignore/.ignore.
++        # --ignore-case: case insensitive match.
++        # --color never: plain output.
++        # --regex:       treat $2 as a regular expression (matches the worker's syntax).
++        # By default fd matches against the file name; add --full-path to match the whole path.
++        # stderr is discarded so non-fatal warnings (e.g. permission denied) are treated as
++        # success by the caller, mirroring rg's --no-messages behaviour.
++        exec "$FD" --print0 --hidden --no-ignore --ignore-case --color never --regex -- "$2" . 2>/dev/null
++        ;;
++
+     --run)
+         # These options are required for the search to work.
+         REQUIRED_OPTIONS="--files-with-matches --null --no-messages"
+diff --git a/filenamesearch/kio_filenamesearch.cpp b/filenamesearch/kio_filenamesearch.cpp
+index e8c1057..1436cba 100644
+--- a/filenamesearch/kio_filenamesearch.cpp
++++ b/filenamesearch/kio_filenamesearch.cpp
+@@ -539,12 +539,12 @@ KIO::WorkerResult FileNameSearchProtocol::listDir(const QUrl &url)
+     }
+ 
+ #if !defined(Q_OS_WIN32)
+-    // Prefer using external tools if available
+-    if (srcs.testFlag(SearchSrc::External) && options.testFlag(SearchOption::SearchContent) && (syntax == SearchSyntax::Phrase || syntax == SearchSyntax::Regex)
+-        && dirUrl.isLocalFile()) {
++    // Prefer using external tools if available, for both content (e.g. rg) and filename (e.g. fd) searches.
++    if (srcs.testFlag(SearchSrc::External) && (syntax == SearchSyntax::Phrase || syntax == SearchSyntax::Regex) && dirUrl.isLocalFile()) {
++        const bool filenameOnly = !options.testFlag(SearchOption::SearchContent);
+         const QRegularExpression regex(search, QRegularExpression::CaseInsensitiveOption);
+         if (regex.isValid()) {
+-            KIO::WorkerResult result = searchDirWithExternalTool(dirUrl, regex);
++            KIO::WorkerResult result = searchDirWithExternalTool(dirUrl, regex, filenameOnly);
+             if (result.error() == KIO::ERR_UNSUPPORTED_ACTION) {
+                 if (srcs.testFlag(SearchSrc::Internal)) {
+                     qCDebug(KIO_FILENAMESEARCH) << "External tool not available. Fall back to KIO.";
+@@ -701,7 +701,7 @@ void FileNameSearchProtocol::searchDir(const QUrl &dirUrl,
+ 
+ #if !defined(Q_OS_WIN32)
+ 
+-KIO::WorkerResult FileNameSearchProtocol::searchDirWithExternalTool(const QUrl &dirUrl, const QRegularExpression &regex)
++KIO::WorkerResult FileNameSearchProtocol::searchDirWithExternalTool(const QUrl &dirUrl, const QRegularExpression &regex, bool filenameOnly)
+ {
+     qCDebug(KIO_FILENAMESEARCH) << "searchDirWithExternalTool dir:" << dirUrl << "pattern:" << regex.pattern();
+ 
+@@ -716,7 +716,8 @@ KIO::WorkerResult FileNameSearchProtocol::searchDirWithExternalTool(const QUrl &
+     QProcess process;
+     process.setProgram(programName);
+     process.setWorkingDirectory(dirUrl.toLocalFile());
+-    process.setArguments({QStringLiteral("--run"), regex.pattern()});
++    const QString runAction = filenameOnly ? QStringLiteral("--run-filename") : QStringLiteral("--run");
++    process.setArguments({runAction, regex.pattern()});
+ 
+     qCDebug(KIO_FILENAMESEARCH) << "Start" << process.program() << "args:" << process.arguments() << "in:" << process.workingDirectory();
+     process.start(QIODeviceBase::ReadWrite | QIODeviceBase::Unbuffered);
+diff --git a/filenamesearch/kio_filenamesearch.h b/filenamesearch/kio_filenamesearch.h
+index 94b3892..4d3b9c8 100644
+--- a/filenamesearch/kio_filenamesearch.h
++++ b/filenamesearch/kio_filenamesearch.h
+@@ -134,9 +134,12 @@ private:
+ 
+     /**
+      * @brief Searches the directory using external tools if available.
++     * @param filenameOnly If true, run the external tool in filename-search mode
++     *        (e.g. `fd`) via the "--run-filename" script action. If false, run the
++     *        content-search mode (e.g. `rg`) via "--run".
+      * @return ERR_UNSUPPORTED_ACTION if the external tool is not available. Otherwise, the result of the search.
+      */
+-    KIO::WorkerResult searchDirWithExternalTool(const QUrl &dirUrl, const QRegularExpression &regex);
++    KIO::WorkerResult searchDirWithExternalTool(const QUrl &dirUrl, const QRegularExpression &regex, bool filenameOnly);
+ 
+ #endif // !defined(Q_OS_WIN32)
+ };
