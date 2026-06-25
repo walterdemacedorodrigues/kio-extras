@@ -134,9 +134,12 @@ private:
 
     /**
      * @brief Searches the directory using external tools if available.
+     * @param filenameOnly If true, run the external tool in filename-search mode
+     *        (e.g. `fd`) via the "--run-filename" script action. If false, run the
+     *        content-search mode (e.g. `rg`) via "--run".
      * @return ERR_UNSUPPORTED_ACTION if the external tool is not available. Otherwise, the result of the search.
      */
-    KIO::WorkerResult searchDirWithExternalTool(const QUrl &dirUrl, const QRegularExpression &regex);
+    KIO::WorkerResult searchDirWithExternalTool(const QUrl &dirUrl, const QRegularExpression &regex, bool filenameOnly);
 
 #endif // !defined(Q_OS_WIN32)
 };

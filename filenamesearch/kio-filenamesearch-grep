@@ -26,9 +26,36 @@ case $1 in
             exit 0
         elif rg --version 2>/dev/null | grep -q 'ripgrep'; then
             exit 0
+        elif command -v fd >/dev/null 2>&1 || command -v fdfind >/dev/null 2>&1; then
+            # `fd` enables fast filename search even without ripgrep installed.
+            exit 0
         else
             exit 127
         fi
+        ;;
+
+    --run-filename)
+        # Fast filename search using `fd` (instant compared to the internal recursive walk).
+        # Same contract as --run: NUL-separated paths on STDOUT (see point 2 above).
+        # $2 is the search pattern as a regular expression.
+        if command -v fd >/dev/null 2>&1; then
+            FD=fd
+        elif command -v fdfind >/dev/null 2>&1; then
+            FD=fdfind
+        else
+            exit 127
+        fi
+
+        # --print0:      NUL-separated output (required).
+        # --hidden:      include hidden files and folders.
+        # --no-ignore:   don't respect .gitignore/.ignore.
+        # --ignore-case: case insensitive match.
+        # --color never: plain output.
+        # --regex:       treat $2 as a regular expression (matches the worker's syntax).
+        # By default fd matches against the file name; add --full-path to match the whole path.
+        # stderr is discarded so non-fatal warnings (e.g. permission denied) are treated as
+        # success by the caller, mirroring rg's --no-messages behaviour.
+        exec "$FD" --print0 --hidden --no-ignore --ignore-case --color never --regex -- "$2" . 2>/dev/null
         ;;
 
     --run)

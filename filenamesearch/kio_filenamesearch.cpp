@@ -515,12 +515,12 @@ KIO::WorkerResult FileNameSearchProtocol::listDir(const QUrl &url)
     }
 
 #if !defined(Q_OS_WIN32)
-    // Prefer using external tools if available
-    if (srcs.testFlag(SearchSrc::External) && options.testFlag(SearchOption::SearchContent) && (syntax == SearchSyntax::Phrase || syntax == SearchSyntax::Regex)
-        && dirUrl.isLocalFile()) {
+    // Prefer using external tools if available, for both content (e.g. rg) and filename (e.g. fd) searches.
+    if (srcs.testFlag(SearchSrc::External) && (syntax == SearchSyntax::Phrase || syntax == SearchSyntax::Regex) && dirUrl.isLocalFile()) {
+        const bool filenameOnly = !options.testFlag(SearchOption::SearchContent);
         const QRegularExpression regex(search, QRegularExpression::CaseInsensitiveOption);
         if (regex.isValid()) {
-            KIO::WorkerResult result = searchDirWithExternalTool(dirUrl, regex);
+            KIO::WorkerResult result = searchDirWithExternalTool(dirUrl, regex, filenameOnly);
             if (result.error() == KIO::ERR_UNSUPPORTED_ACTION) {
                 if (srcs.testFlag(SearchSrc::Internal)) {
                     qCDebug(KIO_FILENAMESEARCH) << "External tool not available. Fall back to KIO.";
@@ -661,7 +661,7 @@ void FileNameSearchProtocol::searchDir(const QUrl &dirUrl,
 
 #if !defined(Q_OS_WIN32)
 
-KIO::WorkerResult FileNameSearchProtocol::searchDirWithExternalTool(const QUrl &dirUrl, const QRegularExpression &regex)
+KIO::WorkerResult FileNameSearchProtocol::searchDirWithExternalTool(const QUrl &dirUrl, const QRegularExpression &regex, bool filenameOnly)
 {
     qCDebug(KIO_FILENAMESEARCH) << "searchDirWithExternalTool dir:" << dirUrl << "pattern:" << regex.pattern();
 
@@ -676,7 +676,8 @@ KIO::WorkerResult FileNameSearchProtocol::searchDirWithExternalTool(const QUrl &
     QProcess process;
     process.setProgram(programName);
     process.setWorkingDirectory(dirUrl.toLocalFile());
-    process.setArguments({QStringLiteral("--run"), regex.pattern()});
+    const QString runAction = filenameOnly ? QStringLiteral("--run-filename") : QStringLiteral("--run");
+    process.setArguments({runAction, regex.pattern()});
 
     qCDebug(KIO_FILENAMESEARCH) << "Start" << process.program() << "args:" << process.arguments() << "in:" << process.workingDirectory();
     process.start(QIODeviceBase::ReadWrite | QIODeviceBase::Unbuffered);
